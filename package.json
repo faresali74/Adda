@@ -1,0 +1,8 @@
+{
+  "name": "3adda",
+  "productName": "عَدّة",
+  "version": "0.1.0",
+  "private": true,
+  "description": "سجل تمرينك، تابع أوزانك وعداتك، وشوف تطورك.",
+  "keywords": ["gym", "workout-tracker", "arabic", "pwa"]
+}

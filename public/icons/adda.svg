@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="icon-title">
+  <title id="icon-title">عَدّة</title>
+  <rect width="512" height="512" rx="112" fill="#111613"/>
+  <g fill="#C6FA45" transform="rotate(-12 256 256)">
+    <rect x="123" y="211" width="25" height="90" rx="8"/>
+    <rect x="364" y="211" width="25" height="90" rx="8"/>
+    <path d="M169 176h22a10 10 0 0 1 10 10v57h19v-16a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v16h9v-30a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v30h9v-44a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v44h19v-57a10 10 0 0 1 10-10h22a10 10 0 0 1 10 10v140a10 10 0 0 1-10 10h-22a10 10 0 0 1-10-10v-57H201v57a10 10 0 0 1-10 10h-22a10 10 0 0 1-10-10V186a10 10 0 0 1 10-10Z"/>
+  </g>
+</svg>

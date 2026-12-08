@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="description" content="سجل تمرينك، تابع أوزانك وعداتك، وشوف تطورك.">
+    <meta name="application-name" content="عَدّة">
+    <meta name="theme-color" content="#111613">
+    <meta name="apple-mobile-web-app-title" content="عَدّة">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" href="icons/favicon.ico" sizes="16x16 32x32 48x48">
+    <link rel="icon" href="icons/adda.svg" type="image/svg+xml" sizes="any">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" sizes="180x180">
+    <link rel="stylesheet" href="styles.css?v=3">
+    <script type="module" src="app.js?v=3"></script>
+    <title>عَدّة</title>
+  </head>
+  <body>
+    <div id="loading" class="loading" role="status">
+      <img src="icons/adda.svg" width="72" height="72" alt="">
+      <strong>عَدّة</strong>
+      <span>جارٍ التحميل…</span>
+    </div>
+    <noscript>
+      <style>#loading { display: none; }</style>
+      <p class="noscript">فعّل JavaScript لفتح عَدّة وتسجيل تمرينك.</p>
+    </noscript>
+
+    <div id="app" hidden>
+      <header class="site-header">
+        <div class="frame header-content">
+          <a class="brand" href="#today">
+            <img src="icons/adda.svg" width="44" height="44" alt="">
+            <span>عَدّة</span>
+          </a>
+          <nav class="navigation" aria-label="التنقل الرئيسي">
+            <a href="#today" data-view="today" aria-current="page">الرئيسية</a>
+            <a href="#history" data-view="history">السجل</a>
+            <a href="#progress" data-view="progress">التطور</a>
+            <a href="#settings" data-view="settings">الإعدادات</a>
+          </nav>
+          <a class="back-link button secondary" href="#today" hidden>الرئيسية</a>
+        </div>
+      </header>
+
+      <main class="frame content">
+        <p id="storage-error" class="error-banner" role="alert" hidden></p>
+        <section id="today" class="view" aria-labelledby="today-title">
+          <div class="intro">
+            <p id="today-date" class="eyebrow"></p>
+            <h1 id="today-title" tabindex="-1">أيام التمرين</h1>
+          </div>
+          <a class="button primary wide" href="#plan/new">＋ إضافة يوم تمرين</a>
+          <div id="home-days" class="stack home-days"></div>
+          <p id="no-days" class="panel muted" hidden>ضيف أول يوم تمرين وجهّز تمارينه.</p>
+          <button id="free-workout" class="button secondary wide" type="button">تمرين حر</button>
+          <a id="latest-workout" class="panel latest-workout" href="#history" hidden>
+            <div><h2>آخر تمرين</h2><p id="latest-summary" class="muted"></p></div>
+            <span aria-hidden="true">←</span>
+          </a>
+        </section>
+
+        <section id="workout" class="view" aria-labelledby="workout-title" hidden>
+          <div class="intro workout-intro">
+            <div><p class="active-note">تمرين جاري</p><h1 id="workout-title" tabindex="-1">التمرين الحالي</h1></div>
+            <button id="finish-top" class="button secondary" type="button">إنهاء</button>
+          </div>
+          <div class="workout-tools">
+            <p id="save-status" class="save-status muted" role="status"></p>
+            <a id="edit-workout-plan" class="button secondary" href="#plan" hidden>تعديل التمارين</a>
+          </div>
+          <div id="exercise-jump" class="choices exercise-jump" role="group" aria-label="انتقل إلى تمرين" hidden></div>
+          <div id="workout-exercises" class="stack"></div>
+          <form id="free-exercise-form" class="panel compact-form">
+            <label for="free-exercise">أضف تمرين</label>
+            <div class="inline-form">
+              <input id="free-exercise" name="exercise" maxlength="80" placeholder="اسم التمرين" required>
+              <button class="button secondary" type="submit">أضف</button>
+            </div>
+          </form>
+          <p id="workout-error" class="field-error" role="alert" hidden></p>
+          <button id="finish-workout" class="button primary wide" type="button">إنهاء التمرين وحفظه</button>
+        </section>
+
+        <section id="plan" class="view" aria-labelledby="plan-title" hidden>
+          <div class="intro"><h1 id="plan-title" tabindex="-1">تعديل الخطة</h1></div>
+          <form id="day-form" class="panel compact-form">
+            <label for="new-day">اسم اليوم</label>
+            <div class="inline-form">
+              <input id="new-day" name="day" maxlength="60" placeholder="مثال: يوم الدفع" required>
+              <button class="button primary" type="submit">أضف يوم</button>
+            </div>
+          </form>
+          <div id="plan-editor" class="stack" hidden>
+            <div id="day-editor" class="panel stack">
+              <p id="plan-note" class="muted" hidden>تعديلات الخطة بتتطبّق في الجلسة الجاية.</p>
+              <div>
+                <label for="day-name">اسم اليوم</label>
+                <input id="day-name" maxlength="60" dir="auto" required>
+              </div>
+              <div class="plan-actions">
+                <span class="muted">ترتيب اليوم</span>
+                <button id="move-day-up" class="button secondary icon-button" type="button" aria-label="حرّك اليوم لفوق">↑</button>
+                <button id="move-day-down" class="button secondary icon-button" type="button" aria-label="حرّك اليوم لتحت">↓</button>
+                <button id="delete-day" class="button danger-button" type="button">حذف اليوم</button>
+              </div>
+              <a id="return-to-workout" class="button secondary wide" href="#workout" hidden>ارجع للتمرين الجاري</a>
+            </div>
+            <div id="plan-exercises" class="stack"></div>
+            <button id="add-plan-exercise" class="button secondary wide" type="button">＋ أضف تمرين</button>
+          </div>
+        </section>
+
+        <section id="history" class="view" aria-labelledby="history-title" hidden>
+          <div class="intro"><h1 id="history-title" tabindex="-1">سجل التمارين</h1></div>
+          <p id="history-empty" class="panel empty">تمارينك هتظهر هنا بعد ما تحفظها.</p>
+          <div id="history-list" class="stack"></div>
+        </section>
+
+        <section id="progress" class="view" aria-labelledby="progress-title" hidden>
+          <div class="intro"><h1 id="progress-title" tabindex="-1">تطورك</h1></div>
+          <p id="progress-empty" class="panel empty">سجّل واحفظ تمرين عشان تتابع أوزانك وعداتك.</p>
+          <div id="progress-list" class="stack"></div>
+        </section>
+
+        <section id="settings" class="view" aria-labelledby="settings-title" hidden>
+          <div class="intro"><h1 id="settings-title" tabindex="-1">الإعدادات</h1></div>
+          <div class="panel settings-panel">
+            <div class="settings-brand">
+              <img src="icons/adda.svg" width="64" height="64" alt="">
+              <div><h2>عَدّة</h2><p>سجل تمرينك، تابع أوزانك وعداتك، وشوف تطورك.</p></div>
+            </div>
+            <div class="settings-item">
+              <h3>تثبيت عَدّة</h3>
+              <p id="install-help">افتح قائمة المتصفح واختار تثبيت التطبيق أو إضافة إلى الشاشة الرئيسية.</p>
+              <button id="install-app" class="button primary" type="button" hidden>ثبّت عَدّة</button>
+            </div>
+            <div class="settings-item">
+              <h3>بيانات التمرين</h3>
+              <p>سجلّك محفوظ في المتصفح على الجهاز ده. تقدر تسجّل تمرينك من غير إنترنت بعد أول زيارة.</p>
+            </div>
+          </div>
+        </section>
+        <p id="announcement" class="sr-only" role="status" aria-live="polite"></p>
+      </main>
+    </div>
+  </body>
+</html>
