@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="description" content="سجل تمرينك، تابع أوزانك وعداتك، وشوف تطورك.">
     <meta name="application-name" content="عَدّة">
-    <meta name="theme-color" content="#111613">
+    <meta name="theme-color" content="#0b0e15">
     <meta name="apple-mobile-web-app-title" content="عَدّة">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,9 +14,9 @@
     <link rel="icon" href="icons/favicon.ico" sizes="16x16 32x32 48x48">
     <link rel="icon" href="icons/adda.svg" type="image/svg+xml" sizes="any">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=4">
+    <link rel="stylesheet" href="styles.css?v=6">
     <script src="vendor/dexie.min.js" defer></script>
-    <script type="module" src="app.js?v=4"></script>
+    <script type="module" src="app.js?v=6"></script>
     <title>عَدّة</title>
   </head>
   <body>
@@ -54,10 +54,10 @@
             <p id="today-date" class="eyebrow"></p>
             <h1 id="today-title" tabindex="-1">أيام التمرين</h1>
           </div>
-          <a class="button primary wide" href="#plan/new">＋ إضافة يوم تمرين</a>
+          <a class="button primary wide add-day" href="#plan/new"><span aria-hidden="true">+</span> إضافة يوم تمرين</a>
           <div id="routines" class="choices" hidden></div>
           <div id="home-days" class="stack home-days"></div>
-          <p id="no-days" class="panel muted" hidden>ضيف أول يوم تمرين وجهّز تمارينه.</p>
+          <p id="no-days" class="muted" hidden>ضيف أول يوم تمرين وجهّز تمارينه.</p>
           <button id="free-workout" class="button secondary wide" type="button">تمرين حر</button>
           <a id="latest-workout" class="panel latest-workout" href="#history" hidden>
             <div><h2>آخر تمرين</h2><p id="latest-summary" class="muted"></p></div>

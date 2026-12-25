@@ -517,7 +517,8 @@ function workoutRow(exercise, set, index, redrawRows, addSet, prior) {
   validation.id = 'error-' + set.id;
   validation.hidden = true;
 
-  const done = button('', 'button completion icon-button', () => {
+  const toggle = button('', 'button secondary', () => {
+    advanced.close();
     if (!set.done) {
       const validWeight = readWeight(set.weight) !== null;
       const validReps = readInteger(set.reps) !== null;
@@ -530,7 +531,13 @@ function workoutRow(exercise, set, index, redrawRows, addSet, prior) {
       }
     }
     validation.hidden = true;
-    set.done = !set.done;
+    setCompletion(!set.done);
+    saveState(state, true);
+  });
+
+  function setCompletion(complete) {
+    if (set.done === complete) return;
+    set.done = complete;
     const current = state.current;
     if (set.done) {
       const partner = exercise.pair && current.exercises.find(item => item !== exercise &&
@@ -542,20 +549,13 @@ function workoutRow(exercise, set, index, redrawRows, addSet, prior) {
       current.restUntil = 0;
     }
     updateClock();
-    saveState(state, true);
     paintCompletion();
     updateProgress();
-    if (set.done) {
-      const next = exercise.sets.slice(index + 1).find(item => !item.done);
-      if (next) $('weight-' + next.id).scrollIntoView({ block: 'nearest' });
-    }
-    announce(set.done ? 'المجموعة اكتملت.' : 'اتلغى إكمال المجموعة.');
-  });
-  done.setAttribute('aria-label', 'إكمال ' + label);
+    announce(set.done ? 'اتحسبت المجموعة.' : 'اتلغى احتساب المجموعة.');
+  }
 
   function paintCompletion() {
-    done.textContent = set.done ? '✓' : '○';
-    done.setAttribute('aria-pressed', String(set.done));
+    toggle.textContent = set.done ? 'إلغاء احتساب المجموعة' : 'احتساب المجموعة';
     row.classList.toggle('completed', set.done);
   }
 
@@ -563,6 +563,7 @@ function workoutRow(exercise, set, index, redrawRows, addSet, prior) {
     input.setAttribute('aria-describedby', validation.id);
     input.addEventListener('input', () => {
       set[key] = input.value;
+      setCompletion(readWeight(set.weight) !== null && readInteger(set.reps) !== null);
       input.removeAttribute('aria-invalid');
       if (!row.querySelector('[aria-invalid="true"]')) validation.hidden = true;
       $('workout-error').hidden = true;
@@ -572,20 +573,20 @@ function workoutRow(exercise, set, index, redrawRows, addSet, prior) {
       if (event.key !== 'Enter' || event.isComposing) return;
       event.preventDefault();
       if (key === 'weight') reps.focus();
-      else done.focus();
+      else reps.blur();
     });
   }
 
-  const remove = button('×', 'button muted-button icon-button', () => {
+  const remove = button('حذف المجموعة', 'button danger-button', () => {
+    advanced.close();
     exercise.sets.splice(index, 1);
     saveState(state, true, true);
     redrawRows();
     updateProgress();
     const neighbor = exercise.sets[index] ?? exercise.sets[index - 1];
-    (neighbor ? $('remove-' + neighbor.id) : addSet).focus({ preventScroll: true });
+    (neighbor ? $('options-' + neighbor.id) : addSet).focus({ preventScroll: true });
     announce('اتحذفت المجموعة.');
   });
-  remove.id = 'remove-' + set.id;
   remove.setAttribute('aria-label', 'حذف ' + label);
   paintCompletion();
   const types = ['عادية', 'إحماء', 'دروب سِت'];
@@ -593,9 +594,12 @@ function workoutRow(exercise, set, index, redrawRows, addSet, prior) {
     advanced.showModal();
     indexButton.setAttribute('aria-expanded', 'true');
   });
-  indexButton.setAttribute('aria-label', 'نوع وشدة المجموعة ' + number(index + 1));
+  indexButton.id = 'options-' + set.id;
+  indexButton.setAttribute('aria-haspopup', 'dialog');
+  indexButton.setAttribute('aria-label', 'خيارات المجموعة ' + number(index + 1));
   const advanced = element('dialog', 'advanced-set');
-  advanced.setAttribute('aria-label', 'نوع وشدة المجموعة');
+  advanced.setAttribute('aria-label', label);
+  advanced.append(element('h3', '', 'المجموعة ' + number(index + 1)));
   advanced.onclose = () => indexButton.setAttribute('aria-expanded', 'false');
   const type = element('select');
   types.forEach(name => type.add(new Option(name, name)));
@@ -621,13 +625,24 @@ function workoutRow(exercise, set, index, redrawRows, addSet, prior) {
     };
     advanced.append(labeledField(key, key + '-' + set.id, field));
   }
-  advanced.append(button('تم', 'button primary wide', () => advanced.close()));
-  row.append(indexButton, weight, reps, done, remove, validation, advanced);
+  advanced.append(toggle, remove, button('إغلاق', 'button primary wide', () => advanced.close()));
+  row.append(indexButton, weight, reps, validation, advanced);
   const tools = element('div', 'quick-tools');
   function fill(input, value) {
     input.value = value;
     input.dispatchEvent(new Event('input', { bubbles: true }));
   }
+  function copyEmpty(source) {
+    for (const [key, field] of Object.entries({ weight, reps })) {
+      if (field.value) continue;
+      set[key] = String(source[key]);
+      field.value = set[key];
+      field.removeAttribute('aria-invalid');
+    }
+    validation.hidden = true;
+    saveState(state, true);
+  }
+
   function adjust(field, delta) {
     const value = field === weight ? readWeight(field.value) : readInteger(field.value);
     if (field.value && value === null) return;
@@ -641,19 +656,18 @@ function workoutRow(exercise, set, index, redrawRows, addSet, prior) {
       control.setAttribute('aria-label', control.textContent + (field === weight ? ' كجم' : ' عدات'));
       group.append(control);
     }
+    group.setAttribute('aria-label', field === weight ? 'تعديل الوزن' : 'تعديل العدات');
     tools.append(group);
   }
   const last = exercise.sets[index - 1];
   if (last) tools.append(button('نسخ الصف السابق', 'button secondary', () => {
-    if (!weight.value) fill(weight, last.weight);
-    if (!reps.value) fill(reps, last.reps);
+    copyEmpty(last);
   }));
-  tools.onmousedown = event => event.preventDefault();
+  tools.onpointerdown = event => event.preventDefault();
   row.append(tools);
   if (prior) {
     const reference = button('السابق · ' + formatSet(prior), 'prior-value', () => {
-      if (!weight.value) fill(weight, String(prior.weight));
-      if (!reps.value) fill(reps, String(prior.reps));
+      copyEmpty(prior);
     });
     reference.setAttribute('aria-label', 'نسخ السابق للمجموعة ' + number(index + 1) + ' ' + formatSet(prior));
     row.append(reference);
@@ -739,7 +753,7 @@ function workoutCard(exercise, day) {
   }
   const columns = element('div', 'set-row column-labels');
   columns.setAttribute('aria-hidden', 'true');
-  for (const title of ['#', 'الوزن كجم', 'العدات', 'تم', '']) columns.append(element('span', '', title));
+  for (const title of ['مجموعة', 'الوزن (كجم)', 'العدّات']) columns.append(element('span', '', title));
   redrawRows();
   const fold = button('طي', 'button secondary fold', () => {
     const collapsed = card.classList.toggle('collapsed');
@@ -748,7 +762,9 @@ function workoutCard(exercise, day) {
   });
   fold.setAttribute('aria-expanded', 'true');
   title.append(fold);
-  card.append(columns, rows, add);
+  const table = element('div', 'set-table');
+  table.append(columns, rows, add);
+  card.append(table);
   return card;
 }
 

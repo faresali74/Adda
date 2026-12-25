@@ -1,10 +1,10 @@
 const cachePrefix = '3adda:app-shell:';
-const cacheName = `${cachePrefix}4`;
+const cacheName = `${cachePrefix}6`;
 const startUrl = new URL('./', self.registration.scope).href;
 const assets = [
   './',
-  'styles.css?v=4',
-  'app.js?v=4',
+  'styles.css?v=6',
+  'app.js?v=6',
   'storage.js?v=4',
   'analytics.js?v=4',
   'vendor/dexie.min.js',
@@ -12,6 +12,7 @@ const assets = [
   'workout-data.js?v=4',
   'manifest.webmanifest',
   'icons/adda.svg',
+  'icons/weights.svg',
   'icons/favicon.ico',
   'icons/icon-192.png',
   'icons/icon-512.png',
