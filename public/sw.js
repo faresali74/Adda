@@ -1,11 +1,15 @@
 const cachePrefix = '3adda:app-shell:';
-const cacheName = `${cachePrefix}3`;
+const cacheName = `${cachePrefix}4`;
 const startUrl = new URL('./', self.registration.scope).href;
 const assets = [
   './',
-  'styles.css?v=3',
-  'app.js?v=3',
-  'workout-data.js?v=3',
+  'styles.css?v=4',
+  'app.js?v=4',
+  'storage.js?v=4',
+  'analytics.js?v=4',
+  'vendor/dexie.min.js',
+  'fonts/alexandria-arabic-wght-normal.woff2',
+  'workout-data.js?v=4',
   'manifest.webmanifest',
   'icons/adda.svg',
   'icons/favicon.ico',
@@ -19,7 +23,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
     await cache.addAll(assets.map((url) => new Request(url, { cache: 'reload' })));
-    await self.skipWaiting();
+
   })());
 });
 

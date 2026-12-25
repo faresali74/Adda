@@ -65,6 +65,10 @@ Use a local HTTP server, not `file://`. Service workers require a secure context
 │   ├── styles.css            # Mobile-first UI styles
 │   ├── app.js                # UI and application behavior
 │   ├── workout-data.js       # Workout data helpers
+│   ├── storage.js            # IndexedDB migration, backup and recovery
+│   ├── analytics.js          # Workout totals and progress
+│   ├── fonts/                # Alexandria and its license
+│   ├── vendor/               # Dexie and its license
 │   ├── manifest.webmanifest  # PWA metadata
 │   ├── sw.js                 # Service worker
 │   └── icons/                # App, maskable and Apple icons
@@ -83,22 +87,24 @@ The exact installation options depend on the device and browser. A production de
 
 ## Data and privacy
 
-Workout data is currently stored locally in your browser using `localStorage`. The app does not currently require an account or a cloud backend.
+Workout data is stored locally in IndexedDB using Dexie. On first use, the app imports existing workouts from `localStorage` and keeps the original data there. The app does not require an account or a cloud backend.
+
+In Settings, choose **تنزيل نسخة JSON** to download your plans, drafts, history and measurements. **استيراد نسخة** validates the file and asks before replacing your notebook. A local recovery snapshot is kept before imports, deletions and history corrections. Each new snapshot replaces the previous one.
 
 Important limitations:
 
 - Your records do not sync automatically between phones, browsers, or devices.
 - Clearing site data, switching browsers, or removing browser storage may erase your records.
-- Opening the app in multiple tabs can cause conflicting writes.
-- JSON backup and restore are not implemented yet. Do not rely on this version as the only copy of important training history.
+- A stale tab blocks conflicting saves. Export its edits before reloading.
+- Keep a downloaded backup outside the browser so you can recover from clearing site data.
 
 ## Roadmap
 
-- [ ] Safer storage and migration to IndexedDB
-- [ ] JSON export, import, and backup validation
-- [ ] Multi-tab conflict protection
+- [x] Safer storage and migration to IndexedDB
+- [x] JSON export, import, and backup validation
+- [x] Multi-tab conflict protection
 - [ ] More resilient PWA caching and updates
-- [ ] Corrections to completed workout sessions
+- [x] Corrections to completed workout sessions
 - [ ] Physical-device testing on Android and iOS
 - [ ] Further improvements to one-handed workout logging
 
@@ -108,7 +114,7 @@ Important limitations:
 | --- | --- |
 | Interface | HTML5, CSS3, JavaScript |
 | Language & direction | Arabic, RTL |
-| Storage | Browser localStorage |
+| Storage | IndexedDB with Dexie |
 | Offline app shell | Service Worker |
 | Installation metadata | Web App Manifest |
 

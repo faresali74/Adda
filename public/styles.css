@@ -172,7 +172,7 @@ input[aria-invalid="true"] { border-color: var(--danger); }
 .copy-set { font-size: .8rem; }
 .set-row {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr) 44px 44px;
+  grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr) 44px 44px;
   gap: 5px;
   align-items: center;
   text-align: center;
@@ -240,3 +240,64 @@ input[aria-invalid="true"] { border-color: var(--danger); }
   .primary:hover { background: #d6ff71; }
 }
 
+
+.correction { display: grid; grid-template-columns: minmax(0, 1fr) 28% 25%; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.history-workout form { margin-top: 12px; }
+
+.quick-tools, .prior-value { grid-column: 1 / -1; }
+.quick-tools { display: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.set-row:focus-within .quick-tools { display: grid; }
+.step-buttons { display: flex; gap: 4px; direction: ltr; }
+.step-buttons button { flex: 1; padding-inline: 2px; }
+.quick-tools > button { grid-column: 1 / -1; }
+.prior-value { font-size: .84rem; min-height: 44px; color: var(--muted); background: transparent; border: 0; text-align: start; }
+
+.clock-line { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; min-height:44px; margin-bottom:8px; font-size:.9rem; }
+#elapsed, #rest { font-variant-numeric:tabular-nums; color:var(--accent); }
+
+@font-face {
+  font-family: Alexandria;
+  src: url("fonts/alexandria-arabic-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+:root { font-family: Alexandria, "Segoe UI", Arial, sans-serif; line-height: 1.65; }
+.navigation svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.navigation a { gap: 3px; font-size: .8rem; }
+.day-card { padding-block: 7px; }
+.day-open { min-height: 74px; }
+.day-open:active, .button:active { background-color: var(--accent-surface); color: var(--accent); }
+.exercise-card:focus-within { border-color: #839e56; }
+.exercise-title h2 { flex: 1; font-size: 1rem; }
+.exercise-title .button { font-size: .82rem; min-width: 44px; padding-inline: 8px; }
+.exercise-card.collapsed > :not(.exercise-title) { display: none; }
+#session-progress { display: block; width: 100%; height: 5px; accent-color: var(--accent); margin: 0 0 14px; }
+#workout .intro { margin-bottom: 8px; }
+.workout-tools { margin-bottom: 0; }
+@media (max-width: 640px) {
+  .navigation a { padding-block: 5px; }
+  body:not([data-view="plan"], [data-view="workout"]) .content { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
+}
+
+#routines { margin-top: 12px; }
+.advanced summary, .set-index { min-height: 44px; cursor: pointer; }
+.advanced summary { padding-block: 9px; }
+.advanced .field { margin-block: 8px; }
+button.set-index { border: 0; border-radius: 8px; color: var(--accent); background: var(--input); padding: 0; min-width: 44px; }
+.advanced-set[open] { display: grid; gap: 6px; grid-template-columns: 1.4fr 1fr 1fr; }
+select { min-height: 44px; width: 100%; font-size: 16px; color: var(--text); border: 1px solid var(--line); border-radius: 8px; background: var(--input); }
+
+#progress details { margin-bottom: 12px; }
+#calendar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+.trained { color: var(--background); background: var(--accent); border-radius: 6px; }
+.trend, .trend-label { grid-column: 1 / -1; }
+.trend { display: flex; align-items: end; gap: 6px; direction: ltr; height: 86px; }
+.trend span { flex: 1; background: #92bc35; color: var(--text); font-size: .76rem; text-align: center; line-height: 1; text-indent: 0; min-width: 0; padding: 0; border-radius: 4px 4px 0 0; }
+.trend span:last-child { background: var(--accent); }
+.trend span { color: var(--background); min-height: 18px; overflow-wrap: anywhere; }
+
+.drag-handle { touch-action: none; cursor: grab; }
+.drop-target { border-color: var(--accent); }
+.advanced-set { width: min(100%, 480px); max-width: 100%; margin: auto auto 0; background: var(--surface); border: 1px solid var(--line); border-radius: 20px 20px 0 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+.advanced-set::backdrop { background: #0009; }
+.advanced-set button { grid-column: 1 / -1; margin-top: 12px; }

@@ -1,26 +1,27 @@
+import { volume, records, weeklyCount, trend } from './analytics.js?v=4';
+import { loadNotebook, persist, recoveryCopy, parseBackup, originalData, repairNotebook } from './storage.js?v=4';
 import {
   cleanName, completedSets, exerciseKey, newId, newPlanExercise, newSet,
   planIssue, previousSets, readInteger, readWeight, restoreState, sessionExercise,
-} from './workout-data.js?v=3';
+} from './workout-data.js?v=4';
 
 const $ = (id) => document.getElementById(id);
-const storageKey = '3adda:workouts:v1';
+
 const dateFormat = new Intl.DateTimeFormat('ar-EG', { dateStyle: 'full' });
 const numberFormat = new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 6 });
 const views = [...document.querySelectorAll('.view')];
 const navLinks = [...document.querySelectorAll('[data-view]')];
 
-let storedValue;
+let saveNumber = 0;
 let storageReadFailed = false;
 let unsaved = false;
-let state = loadState();
+let state = await loadState();
 let installPrompt;
 let installed = false;
 
-function loadState() {
+async function loadState() {
   try {
-    storedValue = localStorage.getItem(storageKey);
-    if (storedValue !== null) return restoreState(JSON.parse(storedValue));
+    return await loadNotebook();
   } catch {
     storageReadFailed = true;
     showStorageError('تعذّر فتح بياناتك. البيانات الأصلية لسه موجودة على الجهاز.');
@@ -45,32 +46,90 @@ function setUnsaved(value) {
   else window.removeEventListener('beforeunload', warnBeforeLeaving);
 }
 
-function saveState(next = state, draftChanged = false) {
-  if (draftChanged) setUnsaved(true);
+async function saveState(next = state, draftChanged = false, checkpoint = false) {
   if (storageReadFailed) return false;
+  const previouslyUnsaved = unsaved;
+  const ticket = ++saveNumber;
+  const current = next.current && { ...next.current, sets: completedSets(next.current.exercises) };
+  const payload = { ...next, current };
+  setUnsaved(true);
+  if (!draftChanged) $('app').inert = true;
   try {
-    if (localStorage.getItem(storageKey) !== storedValue) {
-      showStorageError('السجل اتغيّر في نافذة تانية. اقفلها وأعد تحميل الصفحة قبل ما تكمّل.');
-      $('save-status').textContent = 'تعذّر الحفظ';
-      return false;
-    }
-    // Keep the original current/history shape and store the full draft alongside it.
-    const current = next.current && { ...next.current, sets: completedSets(next.current.exercises) };
-    const payload = { ...next, current };
-    const serialized = JSON.stringify(payload);
-    localStorage.setItem(storageKey, serialized);
-    storedValue = serialized;
+    await persist(payload, checkpoint);
+    if (ticket !== saveNumber) return true;
     state = payload;
-  } catch {
-    showStorageError('تعذّر الحفظ على الجهاز. سيب الصفحة مفتوحة وحاول تاني.');
-    $('save-status').textContent = 'تعذّر الحفظ';
+    setUnsaved(false);
+    $('storage-error').hidden = true;
+    $('save-status').textContent = 'محفوظ على الجهاز';
+    return true;
+  } catch (error) {
+    if (ticket === saveNumber) {
+      showStorageError(error.message === 'conflict'
+        ? 'في تغييرات من نافذة تانية. نزّل نسخة من تعديلاتك قبل إعادة التحميل.'
+        : 'تعذّر الحفظ. نزّل نسخة احتياطية من الإعدادات قبل الخروج.');
+      $('save-status').textContent = 'تعذّر الحفظ';
+      if (!draftChanged && !previouslyUnsaved) setUnsaved(false);
+    }
     return false;
+  } finally {
+    if (!draftChanged) $('app').inert = false;
   }
-  setUnsaved(false);
-  $('storage-error').hidden = true;
-  if ($('save-status').textContent !== 'محفوظ على الجهاز') $('save-status').textContent = 'محفوظ على الجهاز';
-  return true;
 }
+
+$('export').onclick = () => {
+  const data = { ...state, current: state.current && { ...state.current, sets: completedSets(state.current.exercises) } };
+  const text = storageReadFailed ? originalData()
+    : JSON.stringify({ format: '3ADDA', version: 1, data }, null, 2);
+  if (!text) return;
+  const link = element('a');
+  link.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  link.download = '3ADDA-' + Date.now() + '.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+};
+
+async function restoreCopy(data) {
+  if (!data) {
+    $('backup-message').textContent = 'مفيش نسخة للاسترجاع لسه.';
+    return;
+  }
+  const message = 'استبدال بياناتك بالنسخة دي؟ فيها ' + number(data.plans.length) +
+    ' أيام و' + number(data.history.length) + ' جلسات محفوظة. هنحتفظ بنسخة من البيانات الحالية.';
+  if (!confirm(message)) return;
+  if (storageReadFailed) {
+    try {
+      await repairNotebook(data);
+      location.reload();
+    } catch {
+      $('backup-message').textContent = 'تعذّر استرجاع السجل. راجع مساحة التخزين وصلاحيات المتصفح.';
+    }
+    return;
+  }
+  if (await saveState(data, false, true)) {
+    $('backup-message').textContent = 'تم الاسترجاع.';
+    $('free-exercise-form').reset();
+  }
+}
+
+$('import').onclick = () => $('backup-file').click();
+$('backup-file').onchange = async (event) => {
+  const file = event.target.files[0];
+  if (!file) return;
+  event.target.value = '';
+  try {
+    await restoreCopy(parseBackup(await file.text()));
+  } catch {
+    $('backup-message').textContent = 'ملف النسخة غير صالح.';
+  }
+};
+$('recover').onclick = async () => {
+  try {
+    const data = await recoveryCopy();
+    await restoreCopy(data && restoreState(data));
+  } catch {
+    $('backup-message').textContent = 'تعذّر قراءة نسخة الاسترجاع.';
+  }
+};
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -143,7 +202,24 @@ function workoutSummary(workout) {
   return [workout.dayName, date, number(workout.sets.length) + ' مجموعة مكتملة'].filter(Boolean).join(' · ');
 }
 
+let routineFilter = '';
+
+function routineName(day) {
+  return day.routine?.trim() || 'خطتي';
+}
+
 function renderHome() {
+  const routines = [...new Set(state.plans.map(routineName))];
+  if (!routines.includes(routineFilter) || routines.length < 2) routineFilter = '';
+  $('routines').hidden = routines.length < 2;
+  $('routines').replaceChildren(...['', ...routines].map(name => {
+    const choice = button(name || 'الكل', 'choice', () => {
+      routineFilter = name;
+      renderHome();
+    });
+    choice.setAttribute('aria-pressed', String(name === routineFilter));
+    return choice;
+  }));
   $('today-date').textContent = dateFormat.format(new Date());
   $('no-days').hidden = state.plans.length > 0;
   const free = freeDraft();
@@ -151,7 +227,7 @@ function renderHome() {
     draft !== free && !state.plans.some((day) => day.id === draft.dayId)
   );
   $('home-days').replaceChildren(
-    ...state.plans.map((day) => dayCard(day, draftForDay(day.id))),
+    ...state.plans.filter(day => !routineFilter || routineName(day) === routineFilter || draftForDay(day.id)).map((day) => dayCard(day, draftForDay(day.id))),
     ...detached.map((draft) => dayCard(null, draft)),
   );
   $('free-workout').textContent = free ? 'كمّل التمرين الحر' : 'تمرين حر';
@@ -199,7 +275,7 @@ function dayCard(day, draft) {
   return card;
 }
 
-function openDraft(draft) {
+async function openDraft(draft) {
   const previous = state.current;
   if (previous?.id === draft.id) {
     location.hash = 'workout';
@@ -207,7 +283,7 @@ function openDraft(draft) {
   }
   const drafts = state.drafts.filter((saved) => saved.id !== draft.id);
   if (previous) drafts.push({ ...previous, sets: completedSets(previous.exercises) });
-  if (!saveState({ ...state, current: draft, drafts })) return;
+  if (!await saveState({ ...state, current: draft, drafts })) return;
   $('free-exercise-form').reset();
   location.hash = 'workout';
 }
@@ -237,6 +313,19 @@ function planCard(day, exercise, index) {
   variation.value = exercise.variation;
   variation.maxLength = 60;
   variation.dir = 'auto';
+  const options = element('details', 'advanced');
+  options.append(element('summary', '', 'الراحة والملاحظات والسوبر سِت'));
+  for (const [key, label] of [['rest', 'الراحة بالثواني'], ['notes', 'ملاحظات'], ['pair', 'سوبر سِت · استخدم نفس الاسم للتمرينين']]) {
+    const input = element('input');
+    input.value = exercise[key] ?? (key === 'rest' ? '90' : '');
+    input.maxLength = key === 'rest' ? 4 : 180;
+    if (key === 'rest') input.inputMode = 'numeric';
+    input.oninput = () => {
+      exercise[key] = input.value;
+      saveState(state, true);
+    };
+    options.append(labeledField(label, key + '-' + exercise.id, input));
+  }
   const count = numericInput(exercise.setCount, 'numeric', 2);
   const min = numericInput(exercise.repMin, 'numeric', 5);
   const max = numericInput(exercise.repMax, 'numeric', 5);
@@ -258,7 +347,8 @@ function planCard(day, exercise, index) {
   const actions = element('div', 'plan-actions');
   const move = (offset) => {
     const other = index + offset;
-    [day.exercises[index], day.exercises[other]] = [day.exercises[other], day.exercises[index]];
+    day.exercises.splice(index, 1);
+    day.exercises.splice(other, 0, exercise);
     saveState(state, true);
     renderPlan();
     const focus = $(offset < 0 ? 'up-' + exercise.id : 'down-' + exercise.id);
@@ -275,17 +365,42 @@ function planCard(day, exercise, index) {
   down.disabled = index === day.exercises.length - 1;
   const remove = button('حذف', 'button danger-button', () => {
     day.exercises.splice(index, 1);
-    saveState(state, true);
+    saveState(state, true, true);
     renderPlan();
     $('add-plan-exercise').focus({ preventScroll: true });
     announce('اتحذف التمرين من الخطة.');
   });
   remove.setAttribute('aria-label', 'حذف التمرين');
-  actions.append(up, down, remove);
+  const grip = button('☰', 'button secondary icon-button drag-handle', () => {});
+  grip.setAttribute('aria-label', 'اسحب لترتيب التمرين');
+  grip.onpointerdown = event => {
+    grip.setPointerCapture(event.pointerId);
+    let target = index;
+    const cards = [...$('plan-exercises').children];
+    function clear() {
+      cards.forEach(item => item.classList.remove('drop-target'));
+      grip.onpointermove = grip.onpointerup = grip.onpointercancel = null;
+    }
+    grip.onpointermove = pointer => {
+      if (pointer.clientY < 70) window.scrollBy(0, -15);
+      if (pointer.clientY > innerHeight - 70) window.scrollBy(0, 15);
+      const hovered = document.elementFromPoint(pointer.clientX, pointer.clientY)?.closest('.plan-card');
+      if (!hovered || !cards.includes(hovered)) return;
+      target = cards.indexOf(hovered);
+      cards.forEach(item => item.classList.toggle('drop-target', item === hovered));
+    };
+    grip.onpointercancel = clear;
+    grip.onpointerup = () => {
+      clear();
+      if (target !== index) move(target - index);
+    };
+  };
+  actions.append(up, down, grip, remove);
   card.append(
     labeledField('اسم التمرين', 'name-' + exercise.id, name),
     labeledField('التنويعة أو الزاوية', 'variation-' + exercise.id, variation),
     range,
+    options,
     actions,
   );
   return card;
@@ -302,17 +417,19 @@ function renderPlan() {
   $('move-day-down').disabled = index === state.plans.length - 1;
   $('plan-note').hidden = !draftForDay(day.id);
   $('return-to-workout').hidden = state.current?.dayId !== day.id;
+  $('routine').value = day.routine ?? '';
+  $('routine-list').replaceChildren(...[...new Set(state.plans.map(routineName))].map(name => new Option(name, name)));
   $('day-name').value = day.name;
   $('plan-exercises').replaceChildren(...day.exercises.map((exercise, index) => planCard(day, exercise, index)));
 }
 
-$('day-form').addEventListener('submit', (event) => {
+$('day-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const input = $('new-day');
   const name = cleanName(input.value);
   if (!name) return input.focus();
-  const day = { id: newId(), name, exercises: [] };
-  if (!saveState({ ...state, plans: [...state.plans, day] })) return;
+  const day = { id: newId(), name, routine: routineFilter, exercises: [] };
+  if (!await saveState({ ...state, plans: [...state.plans, day] })) return;
   event.target.reset();
   location.hash = planLink(day);
   announce('اتضاف يوم التمرين.');
@@ -332,14 +449,28 @@ $('add-plan-exercise').addEventListener('click', () => {
   $('name-' + exercise.id).focus();
 });
 
-function moveDay(offset) {
+$('routine').oninput = event => {
+  editingDay().routine = event.target.value;
+  routineFilter = '';
+  saveState(state, true);
+};
+
+$('duplicate').onclick = async () => {
+  const copy = structuredClone(editingDay());
+  copy.id = newId();
+  copy.name = dayName(copy) + ' (نسخة)';
+  for (const exercise of copy.exercises) exercise.id = newId();
+  if (await saveState({ ...state, plans: [...state.plans, copy] })) location.hash = planLink(copy);
+};
+
+async function moveDay(offset) {
   const day = editingDay();
   const plans = [...state.plans];
   const index = plans.indexOf(day);
   const other = index + offset;
   if (index < 0 || other < 0 || other >= plans.length) return;
   [plans[index], plans[other]] = [plans[other], plans[index]];
-  if (!saveState({ ...state, plans })) return;
+  if (!await saveState({ ...state, plans })) return;
   renderPlan();
   const primary = $(offset < 0 ? 'move-day-up' : 'move-day-down');
   (primary.disabled ? $(offset < 0 ? 'move-day-down' : 'move-day-up') : primary).focus();
@@ -348,10 +479,10 @@ function moveDay(offset) {
 
 $('move-day-up').addEventListener('click', () => moveDay(-1));
 $('move-day-down').addEventListener('click', () => moveDay(1));
-$('delete-day').addEventListener('click', () => {
+$('delete-day').addEventListener('click', async () => {
   const day = editingDay();
   if (!day || !window.confirm('تحذف يوم «' + dayName(day) + '» من خطتك؟')) return;
-  if (!saveState({ ...state, plans: state.plans.filter((saved) => saved.id !== day.id) })) return;
+  if (!await saveState({ ...state, plans: state.plans.filter((saved) => saved.id !== day.id) }, false, true)) return;
   location.hash = 'today';
   announce('اتحذف اليوم من الخطة.');
 });
@@ -369,7 +500,7 @@ function checkSetInput(input, valid) {
   else input.setAttribute('aria-invalid', 'true');
 }
 
-function workoutRow(exercise, set, index, redrawRows, addSet) {
+function workoutRow(exercise, set, index, redrawRows, addSet, prior) {
   const row = element('div', 'set-row');
   const label = exerciseLabel(exercise.name, exercise.variation) + '، مجموعة ' + number(index + 1);
   const weight = numericInput(set.weight, 'decimal', 12);
@@ -400,8 +531,24 @@ function workoutRow(exercise, set, index, redrawRows, addSet) {
     }
     validation.hidden = true;
     set.done = !set.done;
+    const current = state.current;
+    if (set.done) {
+      const partner = exercise.pair && current.exercises.find(item => item !== exercise &&
+        item.pair === exercise.pair && item.sets[index] && !item.sets[index].done);
+      current.restSet = set.id;
+      current.restUntil = Date.now() + (partner ? 0 : exercise.restSeconds ?? 90) * 1000;
+      navigator.vibrate?.(25);
+    } else if (current.restSet === set.id) {
+      current.restUntil = 0;
+    }
+    updateClock();
     saveState(state, true);
     paintCompletion();
+    updateProgress();
+    if (set.done) {
+      const next = exercise.sets.slice(index + 1).find(item => !item.done);
+      if (next) $('weight-' + next.id).scrollIntoView({ block: 'nearest' });
+    }
     announce(set.done ? 'المجموعة اكتملت.' : 'اتلغى إكمال المجموعة.');
   });
   done.setAttribute('aria-label', 'إكمال ' + label);
@@ -431,8 +578,9 @@ function workoutRow(exercise, set, index, redrawRows, addSet) {
 
   const remove = button('×', 'button muted-button icon-button', () => {
     exercise.sets.splice(index, 1);
-    saveState(state, true);
+    saveState(state, true, true);
     redrawRows();
+    updateProgress();
     const neighbor = exercise.sets[index] ?? exercise.sets[index - 1];
     (neighbor ? $('remove-' + neighbor.id) : addSet).focus({ preventScroll: true });
     announce('اتحذفت المجموعة.');
@@ -440,7 +588,76 @@ function workoutRow(exercise, set, index, redrawRows, addSet) {
   remove.id = 'remove-' + set.id;
   remove.setAttribute('aria-label', 'حذف ' + label);
   paintCompletion();
-  row.append(element('span', 'set-index', number(index + 1)), weight, reps, done, remove, validation);
+  const types = ['عادية', 'إحماء', 'دروب سِت'];
+  const indexButton = button('', 'set-index', () => {
+    advanced.showModal();
+    indexButton.setAttribute('aria-expanded', 'true');
+  });
+  indexButton.setAttribute('aria-label', 'نوع وشدة المجموعة ' + number(index + 1));
+  const advanced = element('dialog', 'advanced-set');
+  advanced.setAttribute('aria-label', 'نوع وشدة المجموعة');
+  advanced.onclose = () => indexButton.setAttribute('aria-expanded', 'false');
+  const type = element('select');
+  types.forEach(name => type.add(new Option(name, name)));
+  type.value = set.type || types[0];
+  function paintType() {
+    indexButton.textContent = number(index + 1) + (set.type === types[1] ? ' و' : set.type === types[2] ? ' د' : '');
+  }
+  paintType();
+  type.onchange = () => {
+    set.type = type.value;
+    paintType();
+    saveState(state, true);
+  };
+  advanced.append(labeledField('النوع', 'type-' + set.id, type));
+  for (const key of ['RIR', 'RPE']) {
+    const field = element('select');
+    field.add(new Option('—', ''));
+    for (let n = key === 'RIR' ? 0 : 1; n <= 10; n++) field.add(new Option(n, n));
+    field.value = set[key] ?? '';
+    field.onchange = () => {
+      set[key] = field.value;
+      saveState(state, true);
+    };
+    advanced.append(labeledField(key, key + '-' + set.id, field));
+  }
+  advanced.append(button('تم', 'button primary wide', () => advanced.close()));
+  row.append(indexButton, weight, reps, done, remove, validation, advanced);
+  const tools = element('div', 'quick-tools');
+  function fill(input, value) {
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  function adjust(field, delta) {
+    const value = field === weight ? readWeight(field.value) : readInteger(field.value);
+    if (field.value && value === null) return;
+    const result = Math.max(field === weight ? 0 : 1, (value ?? 0) + delta);
+    fill(field, String(Number(result.toFixed(6))));
+  }
+  for (const [field, step] of [[weight, 2.5], [reps, 1]]) {
+    const group = element('div', 'step-buttons');
+    for (const delta of [-step, step]) {
+      const control = button((delta > 0 ? '+' : '') + delta, 'button secondary', () => adjust(field, delta));
+      control.setAttribute('aria-label', control.textContent + (field === weight ? ' كجم' : ' عدات'));
+      group.append(control);
+    }
+    tools.append(group);
+  }
+  const last = exercise.sets[index - 1];
+  if (last) tools.append(button('نسخ الصف السابق', 'button secondary', () => {
+    if (!weight.value) fill(weight, last.weight);
+    if (!reps.value) fill(reps, last.reps);
+  }));
+  tools.onmousedown = event => event.preventDefault();
+  row.append(tools);
+  if (prior) {
+    const reference = button('السابق · ' + formatSet(prior), 'prior-value', () => {
+      if (!weight.value) fill(weight, String(prior.weight));
+      if (!reps.value) fill(reps, String(prior.reps));
+    });
+    reference.setAttribute('aria-label', 'نسخ السابق للمجموعة ' + number(index + 1) + ' ' + formatSet(prior));
+    row.append(reference);
+  }
   return row;
 }
 
@@ -476,23 +693,26 @@ function workoutCard(exercise, day) {
     card.append(target);
   }
 
+  if (exercise.notes) card.append(element('p', 'muted', exercise.notes));
+  if (exercise.pair) card.append(element('p', 'active-note', 'سوبر سِت · ' + exercise.pair));
   const rows = element('div', 'exercise-rows');
   const add = button('＋ أضف مجموعة', 'button secondary add-set', () => {
     const set = newSet();
     exercise.sets.push(set);
     saveState(state, true);
-    rows.append(workoutRow(exercise, set, exercise.sets.length - 1, redrawRows, add));
+    rows.append(workoutRow(exercise, set, exercise.sets.length - 1, redrawRows, add, previous[exercise.sets.length - 1]));
+    updateProgress();
     $('weight-' + set.id).focus();
   });
 
   function redrawRows() {
-    rows.replaceChildren(...exercise.sets.map((set, index) => workoutRow(exercise, set, index, redrawRows, add)));
+    rows.replaceChildren(...exercise.sets.map((set, index) => workoutRow(exercise, set, index, redrawRows, add, previous[index])));
   }
 
   const previous = previousSets(state.history, exercise);
   if (previous.length) {
     const reference = element('div', 'previous');
-    const values = element('p', 'muted', 'السابق · ' + previous.filter(Boolean).map(formatSet).join(' / '));
+    const values = element('p', 'muted', 'آخر تمرين');
     const copy = button('انسخ السابق', 'button secondary copy-set', () => {
       let copied = false;
       exercise.sets.forEach((set, index) => {
@@ -521,11 +741,25 @@ function workoutCard(exercise, day) {
   columns.setAttribute('aria-hidden', 'true');
   for (const title of ['#', 'الوزن كجم', 'العدات', 'تم', '']) columns.append(element('span', '', title));
   redrawRows();
+  const fold = button('طي', 'button secondary fold', () => {
+    const collapsed = card.classList.toggle('collapsed');
+    fold.textContent = collapsed ? 'عرض' : 'طي';
+    fold.setAttribute('aria-expanded', String(!collapsed));
+  });
+  fold.setAttribute('aria-expanded', 'true');
+  title.append(fold);
   card.append(columns, rows, add);
   return card;
 }
 
+function updateProgress() {
+  const sets = state.current.exercises.flatMap(exercise => exercise.sets);
+  $('session-progress').max = sets.length || 1;
+  $('session-progress').value = sets.filter(set => set.done).length;
+}
+
 function renderExerciseJump() {
+  updateProgress();
   const { exercises } = state.current;
   const jump = $('exercise-jump');
   jump.hidden = exercises.length < 2;
@@ -534,7 +768,28 @@ function renderExerciseJump() {
   })));
 }
 
+function duration(seconds) {
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
+
+function updateClock() {
+  if (!state.current || $('workout').hidden) return;
+  const elapsed = Math.max(0, Math.floor((Date.now() - Date.parse(state.current.startedAt)) / 1000));
+  $('elapsed').textContent = duration(elapsed);
+  const rest = Math.ceil(((state.current.restUntil ?? 0) - Date.now()) / 1000);
+  $('rest').hidden = rest <= 0;
+  if (rest > 0) $('rest').textContent = 'راحة ' + duration(rest) + ' · تخطّي';
+}
+
+$('rest').onclick = () => {
+  state.current.restUntil = 0;
+  updateClock();
+  saveState(state, true);
+};
+setInterval(updateClock, 1000);
+
 function renderWorkout() {
+  updateClock();
   const current = state.current;
   const day = state.plans.find((day) => day.id === current.dayId);
   $('workout-title').textContent = current.dayName;
@@ -547,10 +802,10 @@ function renderWorkout() {
     const empty = element('div', 'panel stack');
     empty.append(element('p', 'muted', 'ضيف أول تمرين عشان تبدأ تسجيل المجموعات.'));
     if (day?.exercises.length && !day.exercises.some(planIssue)) {
-      empty.append(button('استخدم تمارين الخطة', 'button primary', () => {
+      empty.append(button('استخدم تمارين الخطة', 'button primary', async () => {
         if (state.current?.id !== current.id || state.current.exercises.length) return;
         const exercises = day.exercises.map(sessionExercise);
-        if (saveState({ ...state, current: { ...state.current, exercises } })) renderWorkout();
+        if (await saveState({ ...state, current: { ...state.current, exercises } })) renderWorkout();
       }));
     }
     $('workout-exercises').append(empty);
@@ -558,7 +813,7 @@ function renderWorkout() {
   renderExerciseJump();
 }
 
-$('free-exercise-form').addEventListener('submit', (event) => {
+$('free-exercise-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const input = $('free-exercise');
   const name = cleanName(input.value);
@@ -574,7 +829,7 @@ $('free-exercise-form').addEventListener('submit', (event) => {
   $('weight-' + exercise.sets[0].id).focus();
 });
 
-function finishWorkout() {
+async function finishWorkout() {
   const current = state.current;
   if (!current) return;
   for (const exercise of current.exercises) {
@@ -596,7 +851,7 @@ function finishWorkout() {
   const hasEntries = current.exercises.some(({ sets }) => sets.some((set) => set.weight.trim() || set.reps.trim()));
   const workout = { ...current, finishedAt: new Date().toISOString(), sets: completedSets(current.exercises) };
   const history = hasEntries ? [workout, ...state.history] : state.history;
-  if (!saveState({ ...state, current: null, history })) return;
+  if (!await saveState({ ...state, current: null, history })) return;
   $('free-exercise-form').reset();
   location.hash = hasEntries ? 'history' : 'today';
   announce(hasEntries ? 'اتحفظ التمرين في السجل.' : 'انتهى التمرين.');
@@ -605,7 +860,7 @@ function finishWorkout() {
 $('finish-top').addEventListener('click', finishWorkout);
 $('finish-workout').addEventListener('click', finishWorkout);
 
-function historyCard(workout) {
+function historyCard(workout, index) {
   const card = element('details', 'panel history-workout');
   const summary = element('summary', '', workout.dayName || dateFormat.format(new Date(workout.startedAt)));
   const date = workout.dayName ? dateFormat.format(new Date(workout.startedAt)) + ' · ' : '';
@@ -616,7 +871,8 @@ function historyCard(workout) {
       exercise.sets.forEach((set, index) => {
         if (!set.done && !set.weight.trim() && !set.reps.trim()) return;
         const line = element('li', 'history-set');
-        const status = set.done ? '' : ' · غير مكتملة';
+        const status = [set.type, set.RIR && 'RIR ' + set.RIR, set.RPE && 'RPE ' + set.RPE,
+          !set.done && 'غير مكتملة'].filter(Boolean).map(value => ' · ' + value).join('');
         line.append(
           element('strong', '', exerciseLabel(exercise.name, exercise.variation) + ' · ' + number(index + 1)),
           element('span', 'muted', (set.weight.trim() || '—') + ' كجم × ' + (set.reps.trim() || '—') + status),
@@ -631,7 +887,63 @@ function historyCard(workout) {
       list.append(line);
     }
   }
-  card.append(summary, list);
+  const correct = button('تصحيح المجموعات', 'button secondary', () => {
+    const updated = structuredClone(workout);
+    const rows = updated.exercises
+      ? updated.exercises.flatMap(exercise => exercise.sets.filter(set => set.done || set.weight || set.reps)
+        .map(set => ({ name: exercise.name, set })))
+      : updated.sets.map(set => ({ name: set.exercise, set }));
+    const editor = element('form', 'stack');
+    for (const { name, set } of rows) {
+      const fields = element('div', 'correction');
+      fields.append(element('strong', '', name));
+      for (const key of ['weight', 'reps']) {
+        const input = numericInput(set[key], key === 'weight' ? 'decimal' : 'numeric', 12);
+        input.setAttribute('aria-label', key === 'weight' ? 'الوزن' : 'العدات');
+        input.oninput = () => { set[key] = input.value; };
+        fields.append(input);
+      }
+      editor.append(fields);
+    }
+    const submit = element('button', 'button primary', 'حفظ التصحيح');
+    const error = element('p', 'field-error');
+    editor.append(error, submit, button('إلغاء', 'button secondary', () => {
+      editor.remove();
+      list.hidden = correct.hidden = false;
+    }));
+    editor.onsubmit = async event => {
+      event.preventDefault();
+      for (const { set } of rows) {
+        if (set.done === false) continue;
+        const weight = readWeight(String(set.weight));
+        const reps = readInteger(String(set.reps));
+        if (weight === null || reps === null) {
+          error.textContent = 'راجع الوزن والعدات.';
+          return;
+        }
+        if (!updated.exercises) Object.assign(set, { weight, reps });
+      }
+      if (updated.exercises) updated.sets = completedSets(updated.exercises);
+      const history = state.history.map(item => item === workout ? updated : item);
+      if (await saveState({ ...state, history }, false, true)) renderHistory();
+    };
+    list.hidden = correct.hidden = true;
+    card.append(editor);
+  });
+  const stats = element('p', 'muted', 'حجم التمرين · ' + number(volume(workout)) + ' كجم');
+  card.append(summary, stats);
+  if (index === 0) {
+    const older = state.history.slice(1);
+    const previous = older.find(item => workout.dayId && item.dayId === workout.dayId);
+    if (previous) {
+      const delta = volume(workout) - volume(previous);
+      stats.append(' · الفرق عن آخر مرة ' + (delta > 0 ? '+' : '') + number(delta) + ' كجم');
+    }
+    const improved = records(workout, older);
+    if (improved.length) card.append(element('p', 'active-note', 'رقم قياسي جديد · ' + improved.join('، ')));
+    card.open = true;
+  }
+  card.append(list, correct);
   return card;
 }
 
@@ -640,19 +952,58 @@ function renderHistory() {
   $('history-list').replaceChildren(...state.history.map(historyCard));
 }
 
+function renderMeasurements() {
+  $('measurements').replaceChildren(...(state.measurements ?? []).map(item =>
+    element('p', 'muted', dateFormat.format(new Date(item.date)) + ' · ' + number(item.weight) + ' كجم ' + item.notes)));
+}
+
+$('measure-form').onsubmit = async event => {
+  event.preventDefault();
+  const weight = readWeight($('body-weight').value);
+  if (!weight) {
+    $('body-weight').setCustomValidity('اكتب وزن أكبر من صفر');
+    $('body-weight').reportValidity();
+    return;
+  }
+  const entry = { date: new Date().toISOString(), weight, notes: $('body-notes').value };
+  if (await saveState({ ...state, measurements: [entry, ...(state.measurements ?? [])] })) {
+    event.target.reset();
+    renderMeasurements();
+  }
+};
+$('body-weight').oninput = event => event.target.setCustomValidity('');
+
 function renderProgress() {
   const tracked = new Map();
+  const now = new Date();
+  const days = new Set(state.history.map(item => new Date(item.startedAt))
+    .filter(date => date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth())
+    .map(date => date.getDate()));
+  $('frequency').textContent = number(weeklyCount(state.history)) + ' جلسات من السبت · ' +
+    number(days.size) + ' أيام تمرين الشهر ده';
+  const calendar = $('calendar');
+  calendar.replaceChildren();
+  const first = new Date(now.getFullYear(), now.getMonth(), 1);
+  for (const label of ['س', 'ح', 'ن', 'ث', 'ر', 'خ', 'ج']) calendar.append(element('span', 'muted', label));
+  for (let i = 0; i < (first.getDay() + 1) % 7; i++) calendar.append(element('span'));
+  while (first.getMonth() === now.getMonth()) {
+    const date = first.getDate();
+    calendar.append(element('span', days.has(date) ? 'trained' : '', number(date)));
+    first.setDate(date + 1);
+  }
+  renderMeasurements();
   for (const workout of state.history) {
     for (let index = workout.sets.length - 1; index >= 0; index--) {
       const set = workout.sets[index];
       const key = exerciseKey(set.exercise, set.variation);
-      if (!tracked.has(key)) tracked.set(key, { latest: set, best: set.weight });
+      if (!tracked.has(key)) tracked.set(key, { latest: set, best: set.weight, sessions: new Map() });
       const entry = tracked.get(key);
       entry.best = Math.max(entry.best, set.weight);
+      entry.sessions.set(workout, Math.max(entry.sessions.get(workout) ?? 0, set.weight));
     }
   }
   $('progress-empty').hidden = tracked.size > 0;
-  $('progress-list').replaceChildren(...[...tracked.values()].map(({ latest, best }) => {
+  $('progress-list').replaceChildren(...[...tracked.values()].map(({ latest, best, sessions }) => {
     const card = element('article', 'panel progress-item');
     const heading = element('div');
     heading.append(
@@ -662,6 +1013,10 @@ function renderProgress() {
     const record = element('dl', 'progress-best');
     record.append(element('dt', 'muted', 'أعلى وزن'), element('dd', '', number(best) + ' كجم'));
     card.append(heading, record);
+    if (sessions.size > 1) {
+      card.append(element('p', 'muted trend-label', 'أعلى وزن في آخر ' + number(Math.min(8, sessions.size)) + ' جلسات · كجم'));
+      card.append(trend([...sessions.values()]));
+    }
     return card;
   }));
 }
@@ -679,6 +1034,10 @@ function showView(moveFocus) {
   }
   const render = { today: renderHome, plan: renderPlan, workout: renderWorkout, history: renderHistory, progress: renderProgress };
   render[active.id]?.();
+  if (storageReadFailed && active.id !== 'settings') {
+    location.replace('#settings');
+    return;
+  }
   if (moveFocus) {
     const exercise = active.id === 'plan' && exerciseId && $('plan-exercise-' + exerciseId);
     (exercise || active.querySelector('h1')).focus();

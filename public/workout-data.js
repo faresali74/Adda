@@ -35,6 +35,7 @@ export function newPlanExercise() {
 }
 
 export function planIssue(exercise) {
+  if (exercise.rest && readWeight(exercise.rest) === null) return 'راجع مدة الراحة بالثواني.';
   if (!cleanName(exercise.name)) return 'اكتب اسم كل تمرين في اليوم.';
   const count = readInteger(exercise.setCount);
   if (count === null || count > 99) return 'اختار عدد مجموعات من ١ إلى ٩٩ لكل تمرين.';
@@ -50,6 +51,9 @@ export function sessionExercise(exercise) {
   return {
     id: newId(),
     planId: exercise.id ?? null,
+    restSeconds: readWeight(exercise.rest || '90') ?? 90,
+    pair: exercise.pair?.trim() || '',
+    notes: exercise.notes || '',
     name: cleanName(exercise.name),
     variation: cleanName(exercise.variation),
     setCount: readInteger(exercise.setCount),
@@ -61,7 +65,7 @@ export function sessionExercise(exercise) {
 
 export function completedSets(exercises) {
   return exercises.flatMap((exercise) => exercise.sets.flatMap((set) => {
-    if (!set.done) return [];
+    if (!set.done || set.type === 'إحماء') return [];
     const weight = readWeight(set.weight);
     const reps = readInteger(set.reps);
     if (weight === null || reps === null) return [];
@@ -79,7 +83,7 @@ export function previousSets(history, exercise) {
       const values = prior?.sets.map((set) => {
         const weight = readWeight(set.weight);
         const reps = readInteger(set.reps);
-        return set.done && weight !== null && reps !== null ? { weight, reps } : null;
+        return set.done && set.type !== 'إحماء' && weight !== null && reps !== null ? { weight, reps } : null;
       });
       if (values?.some(Boolean)) return values;
       continue;
@@ -111,7 +115,8 @@ function validWorkout(workout) {
 }
 
 function validPlan(day) {
-  return hasTextFields(day, ['id', 'name']) && Array.isArray(day.exercises) && day.exercises.every((exercise) =>
+  return (day?.routine === undefined || typeof day.routine === 'string') && hasTextFields(day, ['id', 'name']) && Array.isArray(day.exercises) && day.exercises.every((exercise) =>
+    ['rest', 'notes', 'pair'].every(key => exercise?.[key] === undefined || typeof exercise[key] === 'string') &&
     hasTextFields(exercise, ['id', 'name', 'variation', 'setCount', 'repMin', 'repMax'])
   );
 }
@@ -150,6 +155,11 @@ export function restoreState(data) {
       (data.plans !== undefined && (!Array.isArray(data.plans) || !data.plans.every(validPlan))) ||
       (data.drafts !== undefined && (!Array.isArray(data.drafts) || !data.drafts.every(validWorkout)))) {
     throw new Error('Invalid workout data');
+  }
+  if (data.measurements !== undefined && (!Array.isArray(data.measurements) ||
+    !data.measurements.every(item => Number.isFinite(item?.weight) &&
+      typeof item.notes === 'string' && Number.isFinite(Date.parse(item.date))))) {
+    throw new Error('Invalid measurements');
   }
   const plans = data.plans ?? [];
   return {
