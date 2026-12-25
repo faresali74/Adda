@@ -1,10 +1,10 @@
 const cachePrefix = '3adda:app-shell:';
-const cacheName = `${cachePrefix}6`;
+const cacheName = `${cachePrefix}7`;
 const startUrl = new URL('./', self.registration.scope).href;
 const assets = [
   './',
-  'styles.css?v=6',
-  'app.js?v=6',
+  'styles.css?v=7',
+  'app.js?v=7',
   'storage.js?v=4',
   'analytics.js?v=4',
   'vendor/dexie.min.js',

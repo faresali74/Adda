@@ -51,7 +51,7 @@ button:disabled { cursor: default; opacity: .42; }
   border-radius: 11px;
 }
 .navigation [aria-current="page"] { background: var(--accent-surface); color: var(--accent); }
-body[data-view="plan"] .navigation, body[data-view="workout"] .navigation { display: none; }
+body:is([data-view="plan"], [data-view="preview"], [data-view="workout"]) .navigation { display: none; }
 
 .content { padding-block: 20px max(24px, env(safe-area-inset-bottom)); }
 .intro { margin-block-end: 16px; }
@@ -142,7 +142,15 @@ h3 { font-size: 1rem; }
 .day-card:has(.active-note) { border-color: #659afa77; background: linear-gradient(110deg, #141c2c, #1a2c48); }
 .day-open:has(.active-note) .day-arrow { background: var(--accent); }
 .day-open:has(.active-note) .day-arrow::before { background: #102345; }
-.day-error { grid-column: 1 / -1; padding: 0 6px 8px; }
+#preview-exercises { overflow-wrap: anywhere; }
+#preview-exercises p { font-size: .9rem; }
+#preview-error { margin-top: 12px; }
+#start-workout {
+  position: sticky;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  margin-top: 18px;
+  box-shadow: 0 6px 18px #0005;
+}
 .active-note { color: var(--accent); font-weight: 600; font-size: .85rem; overflow-wrap: anywhere; }
 .latest-workout { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-block-start: 12px; }
 .latest-workout .muted { margin-block-start: 4px; font-size: .88rem; overflow-wrap: anywhere; }
@@ -296,7 +304,7 @@ input[aria-invalid="true"] { border-color: var(--danger); }
     border-top: 1px solid var(--line);
   }
   .navigation a { padding-inline: 2px; }
-  body:not([data-view="plan"], [data-view="workout"]) .content { padding-bottom: calc(74px + env(safe-area-inset-bottom)); }
+  body:not([data-view="plan"], [data-view="preview"], [data-view="workout"]) .content { padding-bottom: calc(74px + env(safe-area-inset-bottom)); }
 }
 
 @media (hover: hover) {
@@ -340,7 +348,7 @@ input[aria-invalid="true"] { border-color: var(--danger); }
 .workout-tools { margin-bottom: 8px; }
 @media (max-width: 640px) {
   .navigation a { padding-block: 5px; }
-  body:not([data-view="plan"], [data-view="workout"]) .content { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
+  body:not([data-view="plan"], [data-view="preview"], [data-view="workout"]) .content { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
 }
 
 #routines { margin-top: 12px; }

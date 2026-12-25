@@ -14,9 +14,9 @@
     <link rel="icon" href="icons/favicon.ico" sizes="16x16 32x32 48x48">
     <link rel="icon" href="icons/adda.svg" type="image/svg+xml" sizes="any">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css?v=6">
+    <link rel="stylesheet" href="styles.css?v=7">
     <script src="vendor/dexie.min.js" defer></script>
-    <script type="module" src="app.js?v=6"></script>
+    <script type="module" src="app.js?v=7"></script>
     <title>عَدّة</title>
   </head>
   <body>
@@ -63,6 +63,16 @@
             <div><h2>آخر تمرين</h2><p id="latest-summary" class="muted"></p></div>
             <span aria-hidden="true">←</span>
           </a>
+        </section>
+
+        <section id="preview" class="view" aria-labelledby="preview-title" hidden>
+          <div class="intro workout-intro">
+            <h1 id="preview-title" tabindex="-1">التمرين</h1>
+            <a id="preview-edit" class="button secondary" href="#plan">تعديل الخطة</a>
+          </div>
+          <div id="preview-exercises" class="stack"></div>
+          <p id="preview-error" class="field-error" role="alert" hidden></p>
+          <button id="start-workout" class="button primary wide" type="button">ابدأ التمرينة</button>
         </section>
 
         <section id="workout" class="view" aria-labelledby="workout-title" hidden>

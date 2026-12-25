@@ -239,22 +239,9 @@ function renderHome() {
 function dayCard(day, draft) {
   const card = element('article', 'panel day-card');
   const title = day ? dayName(day) : draft.dayName;
-  const error = element('p', 'field-error day-error');
-  error.hidden = true;
-  error.setAttribute('role', 'alert');
   const open = button('', 'day-open', () => {
-    const saved = day ? draftForDay(day.id) : draft;
-    if (saved) {
-      openDraft(saved);
-      return;
-    }
-    const issue = day.exercises.map(planIssue).find(Boolean);
-    if (issue) {
-      error.textContent = issue;
-      error.hidden = false;
-      return;
-    }
-    openDraft(newWorkout(day));
+    if (day) location.hash = 'preview/' + day.id;
+    else openDraft(draft);
   });
   const details = element('span', 'day-details');
   const name = element('strong', 'day-name');
@@ -271,7 +258,7 @@ function dayCard(day, draft) {
     edit.setAttribute('aria-label', 'تعديل يوم ' + title);
     card.append(edit);
   }
-  card.append(error);
+
   return card;
 }
 
@@ -298,7 +285,44 @@ function newWorkout(day) {
   };
 }
 
-$('free-workout').addEventListener('click', () => openDraft(freeDraft() ?? newWorkout()));
+$('free-workout').addEventListener('click', () => { location.hash = 'preview'; });
+
+function renderPreview(day) {
+  const draft = day ? draftForDay(day.id) : freeDraft();
+  const exercises = draft?.exercises ?? day?.exercises ?? [];
+  $('preview-title').textContent = draft?.dayName ?? (day ? dayName(day) : 'تمرين حر');
+  $('preview-edit').hidden = !day;
+  if (day) $('preview-edit').href = planLink(day);
+  const list = $('preview-exercises');
+  list.replaceChildren();
+  for (const exercise of exercises) {
+    const card = element('article', 'panel');
+    const name = exerciseLabel(exercise.name, exercise.variation) || 'تمرين بدون اسم';
+    card.append(element('h2', '', name));
+    const count = draft ? exercise.sets.length : readInteger(exercise.setCount);
+    const target = element('p', 'muted', count ? number(count) + ' مجموعات' : 'بدون مجموعات');
+    if (exercise.repMin && exercise.repMax) {
+      const range = element('bdi', '', exercise.repMin + '–' + exercise.repMax);
+      range.dir = 'ltr';
+      target.append(' × ', range, ' عدات');
+    }
+    card.append(target);
+    if (exercise.pair) card.append(element('p', 'active-note', 'سوبر سِت · ' + exercise.pair));
+    if (exercise.notes) card.append(element('p', 'muted', exercise.notes));
+    list.append(card);
+  }
+  if (!exercises.length) list.append(element('p', 'panel muted', 'تقدر تضيف التمارين أثناء الجلسة.'));
+  const issue = !draft && exercises.map(planIssue).find(Boolean);
+  $('preview-error').textContent = issue || '';
+  $('preview-error').hidden = !issue;
+  const start = $('start-workout');
+  start.textContent = draft ? 'كمّل التمرينة' : 'ابدأ التمرينة';
+  start.disabled = Boolean(issue);
+  start.onclick = () => {
+    start.disabled = true;
+    openDraft(draft ?? newWorkout(day)).finally(() => { start.disabled = Boolean(issue); });
+  };
+}
 
 function planCard(day, exercise, index) {
   const card = element('article', 'panel plan-card');
@@ -1038,17 +1062,18 @@ function renderProgress() {
 }
 
 function showView(moveFocus) {
-  const [requested, , exerciseId] = location.hash.slice(1).split('/');
-  const allowed = requested !== 'workout' || state.current;
+  const [requested, dayId, exerciseId] = location.hash.slice(1).split('/');
+  const day = state.plans.find(item => item.id === dayId);
+  const allowed = (requested !== 'workout' || state.current) && (requested !== 'preview' || !dayId || day);
   const active = (allowed && views.find((view) => view.id === requested)) || $('today');
   document.body.dataset.view = active.id;
-  document.querySelector('.back-link').hidden = active.id !== 'workout' && active.id !== 'plan';
+  document.querySelector('.back-link').hidden = !['workout', 'preview', 'plan'].includes(active.id);
   for (const view of views) view.hidden = view !== active;
   for (const link of navLinks) {
     if (link.dataset.view === active.id) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  const render = { today: renderHome, plan: renderPlan, workout: renderWorkout, history: renderHistory, progress: renderProgress };
+  const render = { today: renderHome, preview: () => renderPreview(day), plan: renderPlan, workout: renderWorkout, history: renderHistory, progress: renderProgress };
   render[active.id]?.();
   if (storageReadFailed && active.id !== 'settings') {
     location.replace('#settings');
